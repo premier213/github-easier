@@ -5,6 +5,8 @@ T="$(mktemp -d)"; [ -n "$T" ] || exit 1
 export T
 trap 'rm -rf "$T"' EXIT
 unset ZSH ZSH_CUSTOM ZDOTDIR GCG_PROVIDER GCG_CLAUDE_MODEL GCG_CLAUDE_ENV GCG_AGY_MODEL GCG_AGY_COMMAND
+# Most tests commit all changes; the staged default has its own section.
+export GCG_ALL=1
 export HOME="$T/home" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME" "$T/fake"
 git config --global user.name Test
@@ -25,6 +27,7 @@ cat > "$T/fake/claude" <<'F'
 #!/usr/bin/env bash
 echo call >> "$T/calls"; cat > "$T/prompt"; env | grep '^ANTHROPIC_' > "$T/env"
 [ -z "$FAKE_FAIL" ] || { echo "login expired" >&2; exit 1; }
+[ -z "$FAKE_STAGE" ] || git -C "$FAKE_STAGE" add -A
 if [ -n "$FAKE_RETRY" ] && [ "$(wc -l < "$T/calls")" -eq 1 ]; then echo 'Bad message.'; else printf '%b\n' "${FAKE_MSG:-feat: add things}"; fi
 F
 cat > "$T/fake/agy" <<'F'
@@ -66,6 +69,47 @@ ok "tells the AI why" grep -q 'was rejected' "$T/prompt"
 ok "hides ANTHROPIC_ variables" [ ! -s "$T/env" ]
 ok "commits everything from a subfolder" [ -z "$(git status --porcelain)" ]
 echo x > a.txt; ANTHROPIC_X=1 GCG_CLAUDE_ENV=1 gcg -y > /dev/null; ok "GCG_CLAUDE_ENV keeps them" grep -q ANTHROPIC_X "$T/env"
+
+# Staged files only: the default
+cd "$T" && repo staged && dirty staged && cd staged || exit 1
+unset GCG_ALL
+before="$(git status --porcelain)"
+gcg -n > /dev/null; ok "staged: preview leaves staging" unchanged
+ok "staged: the AI sees only staged changes" bash -c 'grep -q "+two" "$T/prompt" && ! grep -qE "three|new file" "$T/prompt"'
+out="$(gcg -y)"; ok "staged: says what is left out" has "not staged: 2"
+ok "staged: commits the staged part" [ "$(git show HEAD:a.txt)" = two ]
+ok "staged: leaves the rest" [ "$(git status --porcelain)" = $' M a.txt\n?? "new file"' ]
+before="$(git status --porcelain)"; head="$(git rev-parse HEAD)"
+out="$(gcg -y)"; ok "nothing staged: hint" has "nothing is staged"; ok "nothing staged: no commit" [ "$(git rev-parse HEAD)" = "$head" ]
+git add a.txt; before="$(git status --porcelain)"
+printf '#!/bin/sh\nexit 1\n' > .git/hooks/commit-msg; chmod +x .git/hooks/commit-msg
+gcg -y > /dev/null 2>&1; ok "staged: failing hook leaves staging" unchanged
+mv .git/hooks/commit-msg "$T/old-hook2"
+out="$(FAKE_STAGE="$PWD" gcg -y)"; ok "staging changed meanwhile: stops" has "changed meanwhile"
+ok "staging changed meanwhile: kept" [ "$(git status --porcelain)" = $'M  a.txt\nA  "new file"' ]
+echo later > later; GCG_ALL=1 gcg -s -y > /dev/null; ok "-s beats GCG_ALL" [ "$(git status --porcelain)" = '?? later' ]
+gcg -a -y > /dev/null; ok "-a commits all changes" [ -z "$(git status --porcelain)" ]
+
+# The question, on a real terminal (needs the Linux script command)
+if script --version > /dev/null 2>&1; then
+  answer() { # answer KEYS: change a file, run gcg, press KEYS; succeed if it committed
+    head="$(git rev-parse HEAD)"; echo "$RANDOM$RANDOM" > a.txt; git add a.txt
+    printf "$1" | script -qec gcg /dev/null > /dev/null 2>&1
+    [ "$(git rev-parse HEAD)" != "$head" ]
+  }
+  refuse() { ! answer "$1"; }
+  ok "Enter commits" answer '\n'
+  ok "y commits" answer y
+  ok "n does not commit" refuse n
+  ok "another key does not commit" refuse x
+fi
+if command -v setsid > /dev/null; then
+  head="$(git rev-parse HEAD)"; echo "$RANDOM$RANDOM" > a.txt; git add a.txt
+  setsid -w gcg < /dev/null > /dev/null 2>&1
+  ok "no terminal does not commit" [ "$(git rev-parse HEAD)" = "$head" ]
+fi
+export GCG_ALL=1
+cd "$T/one" || exit 1
 
 # Providers
 if command -v jq > /dev/null; then

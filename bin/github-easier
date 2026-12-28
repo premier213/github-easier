@@ -14,7 +14,8 @@ In a folder of repos, it works on every repo directly inside it.
   gpl          pull
   gps          push all branches
 
-  gcg          write a commit message with AI, show it, ask, then commit everything
+  gcg          write a commit message with AI, show it, ask, then commit the staged files
+  gcg -a       the same for all changes, staged or not
   gcg -n       only show the message
   gcg -y       commit without asking
   gcg -p agy   use Antigravity instead of Claude for this run

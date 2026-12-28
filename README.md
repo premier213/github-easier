@@ -7,7 +7,7 @@ Small git commands for bash, zsh and Oh My Zsh.
 | `gfa` | Fetch all remotes |
 | `gpl` | Pull |
 | `gps` | Push all branches |
-| `gcg` | Commit all changes with an AI-written Conventional Commits message |
+| `gcg` | Commit the staged files with an AI-written Conventional Commits message |
 
 Inside a repo, each command works on that repo. In a folder of repos, it works
 on every repo directly inside it.
@@ -67,11 +67,12 @@ Commit your work in one repo, then push it:
 
 ```bash
 cd ~/projects/my-app
+git add calc.py
 gcg
 gps
 ```
 
-`gcg` shows the message and waits for `y`:
+`gcg` shows the message and asks. Press Enter or `y` to commit, any other key to stop:
 
 ```text
 == my-app
@@ -81,14 +82,15 @@ Writing message...
 
     feat(calc): add add function
 
-Commit to develop? [y/N]
+Commit to develop? [Y/n]
 ```
 
 ## gcg
 
 | Command | What it does |
 | --- | --- |
-| `gcg` | Show each message and ask before committing |
+| `gcg` | Commit the staged files: show the message and ask first |
+| `gcg -a` | Commit all changes, staged or not, including new files |
 | `gcg -y` | Commit without asking |
 | `gcg -n` | Only show the messages |
 | `gcg -p agy` | Use another AI provider for this run |
@@ -109,6 +111,7 @@ Export these in `~/.zshrc` or `~/.bashrc`:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `GCG_ALL` | `0` | `1` makes `gcg` commit all changes by default; `gcg -s` then commits only the staged files |
 | `GCG_PROVIDER` | `claude` | AI provider |
 | `GCG_CLAUDE_MODEL` | `haiku` | Claude model |
 | `GCG_CLAUDE_ENV` | off | `1` uses your `ANTHROPIC_*` variables and Claude user settings (an API key or gateway) instead of the normal login |
