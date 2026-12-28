@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# fetch all remotes of this repo, or of every repo in this folder
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+ge_simple_command "Usage: gfa - fetch all remotes of this repo, or of every repo in this folder" "Fetching" "${1:-}" fetch --all --prune

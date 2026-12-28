@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# pull this repo, or every repo in this folder
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+ge_simple_command "Usage: gpl - pull this repo, or every repo in this folder" "Pulling" "${1:-}" pull --all

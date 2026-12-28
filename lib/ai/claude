@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# AI provider for gcg: Claude Code. See "Add an AI provider" in README.md.
+if [ "$1" = --check ]; then
+  command -v claude > /dev/null || { echo "The claude provider needs the claude command." >&2; exit 1; }
+  exit 0
+fi
+
+args=(-p --safe-mode --tools "" --no-session-persistence --model "${GCG_CLAUDE_MODEL:-haiku}")
+if [ "${GCG_CLAUDE_ENV:-}" != 1 ]; then
+  # Use the normal Claude login, not an API key or gateway that is set in
+  # ANTHROPIC_* variables or in the user's Claude settings.
+  unset ${!ANTHROPIC_@}
+  args+=(--setting-sources project)
+fi
+CLAUDE_CODE_MAX_RETRIES=2 exec claude "${args[@]}" --system-prompt "$1" "Write the commit message."

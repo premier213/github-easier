@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# AI provider for gcg: Antigravity CLI. See "Add an AI provider" in README.md.
+set -o pipefail
+read -r -a cmd <<< "${GCG_AGY_COMMAND:-agy}"
+
+if [ "$1" = --check ]; then
+  for c in "${cmd[0]}" jq; do
+    command -v "$c" > /dev/null || { echo "The agy provider needs the $c command." >&2; exit 1; }
+  done
+  exit 0
+fi
+
+[ -z "${GCG_AGY_MODEL:-}" ] || cmd+=(--model "$GCG_AGY_MODEL")
+
+# Stream input is agy's way to read a prompt from stdin; a diff can be too long
+# for an argument. agy has no switch to remove its tools, so pin the mode that
+# asks first: with nobody to ask, tool calls are refused.
+jq -Rsc --arg system "$1" '{event: "user", message: {content: ($system + "\n\n" + .)}}' |
+  "${cmd[@]}" --input-format stream-json --output-format stream-json --sandbox \
+    --settings '{"agentMode":"","toolPermission":"request-review"}' \
+    --disable-slash-commands --print-timeout 90s |
+  jq -Rrn '[inputs | fromjson? | select(.event? == "result") | .result] | last
+    | if .status? == "SUCCESS" then .response
+      else (.error? // "agy returned no result") + "\n" | halt_error(1) end'

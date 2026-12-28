@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Tests for github-easier. Uses fake AI commands and a temporary HOME.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+T="$(mktemp -d)"; [ -n "$T" ] || exit 1
+export T
+trap 'rm -rf "$T"' EXIT
+unset ZSH ZSH_CUSTOM ZDOTDIR GCG_PROVIDER GCG_CLAUDE_MODEL GCG_CLAUDE_ENV GCG_AGY_MODEL GCG_AGY_COMMAND
+export HOME="$T/home" GIT_CONFIG_NOSYSTEM=1
+mkdir -p "$HOME" "$T/fake"
+git config --global user.name Test
+git config --global user.email test@example.com
+git config --global init.defaultBranch main
+
+pass=0 failed=0
+ok() { # ok NAME COMMAND...
+  local name="$1"; shift
+  if "$@" > /dev/null 2>&1; then pass=$((pass + 1)); else failed=$((failed + 1)); echo "FAIL: $name"; fi
+}
+has() { [[ $out == *"$1"* ]]; }
+repo() { git init -q "$1" && (cd "$1" && mkdir sub && echo a > a.txt && echo b > sub/b.txt && git add . && git commit -qm 'chore: init'); }
+dirty() { (cd "$1" && echo two > a.txt && git add a.txt && echo three > a.txt && git mv sub/b.txt sub/c.txt && echo n > 'new file'); }
+subject() { git -C "$1" log -1 --format=%s; }
+
+cat > "$T/fake/claude" <<'F'
+#!/usr/bin/env bash
+echo call >> "$T/calls"; cat > "$T/prompt"; env | grep '^ANTHROPIC_' > "$T/env"
+[ -z "$FAKE_FAIL" ] || { echo "login expired" >&2; exit 1; }
+if [ -n "$FAKE_RETRY" ] && [ "$(wc -l < "$T/calls")" -eq 1 ]; then echo 'Bad message.'; else printf '%b\n' "${FAKE_MSG:-feat: add things}"; fi
+F
+cat > "$T/fake/agy" <<'F'
+#!/usr/bin/env bash
+cat > "$T/agy-in"; echo "wrapper banner"
+echo '{"event":"init","init":{}}'
+[ -z "$FAKE_FAIL" ] || { echo '{"event":"result","result":{"status":"ERROR","error":"quota exhausted"}}'; exit 1; }
+echo '{"event":"result","result":{"status":"SUCCESS","response":"fix: from agy\n"}}'
+F
+cp "$T/fake/agy" "$T/fake/wrapper"
+chmod +x "$T"/fake/*
+export PATH="$root/bin:$T/fake:$PATH"
+
+# Message format
+cd "$T" && repo fmt && cd fmt || exit 1
+check() { # check valid|invalid MESSAGE
+  echo "$RANDOM$RANDOM" > a.txt; before="$(git rev-parse HEAD)"
+  FAKE_MSG="$2" gcg -y > /dev/null 2>&1
+  if [ "$(git rev-parse HEAD)" = "$before" ]; then got=invalid; else got=valid; fi
+  ok "$1: $2" [ "$got" = "$1" ]
+}
+for m in 'feat(api): add x' 'feat!: drop x' 'fix: a\n\nbody' 'docs: say نام' '```\nfix: fenced\n```'; do check valid "$m"; done
+for m in 'feat: Add x' 'added x' 'feat: x.' 'Feat: x' 'wip: x' 'feat:x' 'feat: ' 'fix: a\nno blank' \
+  "feat: $(printf 'a%.0s' {1..100})" "fix: a\n\n$(printf 'a%.0s' {1..101})"; do check invalid "$m"; done
+
+# Staging stays as it was unless there is a commit
+cd "$T" && repo one && dirty one && cd one || exit 1
+before="$(git status --porcelain)"
+unchanged() { [ "$(git status --porcelain)" = "$before" ]; }
+gcg -n > /dev/null; ok "preview leaves staging" unchanged
+printf '#!/bin/sh\nexit 1\n' > .git/hooks/commit-msg; chmod +x .git/hooks/commit-msg
+gcg -y > /dev/null 2>&1; ok "failing hook leaves staging" unchanged
+mv .git/hooks/commit-msg "$T/old-hook"
+out="$(FAKE_FAIL=1 gcg -y 2>&1)"; ok "AI error is shown" has "login expired"; ok "AI error leaves staging" unchanged
+: > "$T/calls"
+(cd sub && ANTHROPIC_X=1 FAKE_RETRY=1 gcg -y > /dev/null)
+ok "retries a bad message" [ "$(wc -l < "$T/calls")" -eq 2 ]
+ok "tells the AI why" grep -q 'was rejected' "$T/prompt"
+ok "hides ANTHROPIC_ variables" [ ! -s "$T/env" ]
+ok "commits everything from a subfolder" [ -z "$(git status --porcelain)" ]
+echo x > a.txt; ANTHROPIC_X=1 GCG_CLAUDE_ENV=1 gcg -y > /dev/null; ok "GCG_CLAUDE_ENV keeps them" grep -q ANTHROPIC_X "$T/env"
+
+# Providers
+if command -v jq > /dev/null; then
+  echo '"q" \ سلام' > a.txt; gcg -p agy -y > /dev/null; ok "agy provider" [ "$(subject .)" = "fix: from agy" ]
+  ok "agy input is one JSON line" [ "$(jq -r .event "$T/agy-in")" = user ]
+  echo y > a.txt; out="$(FAKE_FAIL=1 gcg -p agy -y 2>&1)"; ok "agy error is shown" has "quota exhausted"
+  GCG_AGY_COMMAND="wrapper cli" GCG_PROVIDER=agy gcg -y > /dev/null; ok "agy wrapper" [ -z "$(git status --porcelain)" ]
+fi
+out="$(gcg -p nope 2>&1)"; ok "unknown provider" has "Unknown provider"
+out="$(gcg -p ../common.sh 2>&1)"; ok "provider is not a path" has "Unknown provider"
+
+# A folder of repos
+mkdir "$T/many" && cd "$T/many" || exit 1
+repo p; repo secret; repo merge; repo clean; git init -q new; mkdir plain
+echo x > p/a.txt; echo x > new/x; echo A=1 > secret/.env
+(cd merge && git switch -qc x && echo 1 > a.txt && git commit -qam 'fix: a' && git switch -q main && echo 2 > a.txt && git commit -qam 'fix: b' && git merge x) > /dev/null 2>&1
+out="$(gcg -y 2>&1)"; code=$?
+ok "commits p" [ "$(subject p)" = "feat: add things" ]
+ok "commits a new repo" [ "$(subject new)" = "feat: add things" ]
+ok "skips secrets" [ "$(subject secret)" = "chore: init" ]
+ok "skips merges" [ "$(subject merge)" = "fix: b" ]
+ok "reports a failure" [ "$code" -eq 1 ]
+out="$(cd clean && gcg -y)"; ok "clean repo" has "Nothing to commit."
+
+# gfa, gpl, gps
+mkdir "$T/net" && cd "$T/net" || exit 1
+for r in a b; do git init -q --bare "$T/$r.git"; repo "$r"; git -C "$r" remote add origin "$T/$r.git"; git -C "$r" push -qu origin main; done 2> /dev/null
+git clone -q "$T/a.git" "$T/other"; (cd "$T/other" && echo z > z && git add . && git commit -qm 'feat: z' && git push -q)
+gfa > /dev/null 2>&1; ok "gfa" [ "$(git -C a rev-parse origin/main)" = "$(git -C "$T/other" rev-parse HEAD)" ]
+gpl > /dev/null 2>&1; ok "gpl" [ -f a/z ]
+(cd b && echo z > z && git add . && git commit -qm 'feat: z'); gps > /dev/null 2>&1
+ok "gps" [ "$(git -C "$T/b.git" rev-parse main)" = "$(git -C b rev-parse HEAD)" ]
+out="$(cd b && gfa 2>&1)"; ok "one repo runs once" [ "$(grep -c Fetching <<< "$out")" -eq 1 ]
+git -C b remote set-url origin "$T/missing"; out="$(gfa 2>&1)"; code=$?
+ok "gfa names the failed repo" has "Failed: b"; ok "gfa exit code" [ "$code" -ne 0 ]
+out="$(gfa --version)"; ok "version" has "$(cat "$root/VERSION")"
+
+# Installer
+export PATH="${PATH#"$root/bin:"}"
+bash "$root/install.sh" bash > /dev/null; bash "$root/install.sh" bash > /dev/null
+ok "bash: added once" [ "$(cat "$HOME/.bashrc" "$HOME/.bash_profile" 2> /dev/null | grep -c init.sh)" -eq 1 ]
+ok "bash: commands load" bash -c "alias gfa=x; . '$root/init.sh'; ! alias gfa 2>/dev/null && [ \"\$(command -v gcg)\" = '$root/bin/gcg' ]"
+if command -v zsh > /dev/null; then
+  export ZDOTDIR="$T/z1"; mkdir "$ZDOTDIR"
+  bash "$root/install.sh" zsh > /dev/null; bash "$root/install.sh" zsh > /dev/null
+  ok "zsh: added once" [ "$(grep -c init.sh "$ZDOTDIR/.zshrc")" -eq 1 ]
+  ok "zsh: commands load" zsh -ic "[[ \$(whence gcg) == '$root/bin/gcg' ]]"
+  # A small stand-in for Oh My Zsh, with the git plugin's gfa alias
+  export ZDOTDIR="$T/z2" ZSH="$T/omz"; mkdir -p "$ZDOTDIR" "$ZSH/custom"
+  cat > "$ZSH/oh-my-zsh.sh" <<'F'
+alias gfa='git fetch --all'
+for p in $plugins; do f=$ZSH/custom/plugins/$p/$p.plugin.zsh; [[ -f $f ]] && source $f; done
+F
+  printf 'plugins=(\n  git\n)\nsource $ZSH/oh-my-zsh.sh\n' > "$ZDOTDIR/.zshrc"
+  bash "$root/install.sh" omz > /dev/null; bash "$root/install.sh" omz > /dev/null
+  ok "omz: added once" [ "$(grep -c github-easier "$ZDOTDIR/.zshrc")" -eq 1 ]
+  ok "omz: commands load" zsh -ic "[[ \$(whence gfa) == '$root/bin/gfa' && \$(whence gcg) == '$root/bin/gcg' ]]"
+fi
+
+echo "$pass passed, $failed failed"
+[ "$failed" -eq 0 ]
