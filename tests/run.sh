@@ -46,7 +46,7 @@ check() { # check valid|invalid MESSAGE
   if [ "$(git rev-parse HEAD)" = "$before" ]; then got=invalid; else got=valid; fi
   ok "$1: $2" [ "$got" = "$1" ]
 }
-for m in 'feat(api): add x' 'feat!: drop x' 'fix: a\n\nbody' 'docs: say نام' '```\nfix: fenced\n```'; do check valid "$m"; done
+for m in 'feat(api): add x' 'feat!: drop x' 'fix: a\n\nbody' 'docs: say café' '```\nfix: fenced\n```'; do check valid "$m"; done
 for m in 'feat: Add x' 'added x' 'feat: x.' 'Feat: x' 'wip: x' 'feat:x' 'feat: ' 'fix: a\nno blank' \
   "feat: $(printf 'a%.0s' {1..100})" "fix: a\n\n$(printf 'a%.0s' {1..101})"; do check invalid "$m"; done
 
@@ -69,7 +69,7 @@ echo x > a.txt; ANTHROPIC_X=1 GCG_CLAUDE_ENV=1 gcg -y > /dev/null; ok "GCG_CLAUD
 
 # Providers
 if command -v jq > /dev/null; then
-  echo '"q" \ سلام' > a.txt; gcg -p agy -y > /dev/null; ok "agy provider" [ "$(subject .)" = "fix: from agy" ]
+  echo '"q" \ naïve' > a.txt; gcg -p agy -y > /dev/null; ok "agy provider" [ "$(subject .)" = "fix: from agy" ]
   ok "agy input is one JSON line" [ "$(jq -r .event "$T/agy-in")" = user ]
   echo y > a.txt; out="$(FAKE_FAIL=1 gcg -p agy -y 2>&1)"; ok "agy error is shown" has "quota exhausted"
   GCG_AGY_COMMAND="wrapper cli" GCG_PROVIDER=agy gcg -y > /dev/null; ok "agy wrapper" [ -z "$(git status --porcelain)" ]

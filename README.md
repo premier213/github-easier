@@ -12,8 +12,6 @@ Small git commands for bash, zsh and Oh My Zsh.
 Inside a repo, each command works on that repo. In a folder of repos, it works
 on every repo directly inside it.
 
-[راهنمای فارسی](README.fa.md)
-
 ## Install
 
 One command. It detects bash, zsh or Oh My Zsh:
