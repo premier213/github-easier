@@ -12,29 +12,79 @@ Small git commands for bash, zsh and Oh My Zsh.
 Inside a repo, each command works on that repo. In a folder of repos, it works
 on every repo directly inside it.
 
+[راهنمای فارسی](README.fa.md)
+
 ## Install
 
-Clone it somewhere permanent and run the installer. It detects your shell:
+One command. It detects bash, zsh or Oh My Zsh:
 
 ```bash
-git clone https://github.com/premier213/github-easier.git ~/.github-easier
-bash ~/.github-easier/install.sh
+curl -fsSL https://raw.githubusercontent.com/premier213/github-easier/main/install.sh | bash
 ```
 
-Then open a new terminal. To choose the shell yourself, add `bash`, `zsh` or
-`omz` after `install.sh`.
+Then open a new terminal and run `github-easier help`.
 
-**Oh My Zsh by hand:** clone into the plugins folder, then add `github-easier`
-to `plugins=(...)` in `~/.zshrc`, after `git`:
+To choose the shell yourself, end the command with `| bash -s -- omz`,
+`| bash -s -- zsh` or `| bash -s -- bash`.
+
+### Oh My Zsh, by hand
+
+1. Clone it into the plugins folder:
+
+   ```bash
+   git clone https://github.com/premier213/github-easier.git ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/github-easier
+   ```
+
+2. Add it to the list in `~/.zshrc`, after `git`:
+
+   ```zsh
+   plugins=(git github-easier)
+   ```
+
+3. Open a new terminal.
+
+### Update
 
 ```bash
-git clone https://github.com/premier213/github-easier.git ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/github-easier
+github-easier update
 ```
 
-**Update:** run `git pull` in the cloned folder.
+### Remove
 
-**Remove:** delete the `github-easier` lines from `~/.zshrc` or `~/.bashrc`,
-then the cloned folder.
+Delete the `github-easier` lines from `~/.zshrc` or `~/.bashrc`, then the
+folder: `~/.oh-my-zsh/custom/plugins/github-easier` for Oh My Zsh, or
+`~/.github-easier` for plain bash and zsh.
+
+## Use
+
+Fetch every repo in a folder, then pull them:
+
+```bash
+cd ~/projects
+gfa
+gpl
+```
+
+Commit your work in one repo, then push it:
+
+```bash
+cd ~/projects/my-app
+gcg
+gps
+```
+
+`gcg` shows the message and waits for `y`:
+
+```text
+== my-app
+Branch: develop
+A	calc.py
+Writing message...
+
+    feat(calc): add add function
+
+Commit to develop? [y/N]
+```
 
 ## gcg
 
@@ -55,7 +105,9 @@ It needs git 2.31 or newer and one AI command you are signed in to:
 - `claude`: `claude auth login`
 - `agy` (Antigravity) and `jq`: `agy login`
 
-Settings, as environment variables:
+### Settings
+
+Export these in `~/.zshrc` or `~/.bashrc`:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -81,5 +133,5 @@ Every executable file in `bin/` becomes a command. Run the tests with
 `bash tests/run.sh`; they use fake AI commands and temporary folders.
 
 **Versions** follow [SemVer](https://semver.org). To release, set the new number
-in `VERSION`, commit it, and tag that commit `v<number>`. `gcg --version` shows
-the installed version.
+in `VERSION`, commit it, and tag that commit `v<number>`. `github-easier version`
+shows the installed version.

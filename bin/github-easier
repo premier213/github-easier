@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Help, version and updates for github-easier.
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+
+case "${1:-help}" in
+  help|-h|--help)
+    ge_version
+    cat <<'H'
+
+Inside a repo, each command works on that repo.
+In a folder of repos, it works on every repo directly inside it.
+
+  gfa          fetch all remotes
+  gpl          pull
+  gps          push all branches
+
+  gcg          write a commit message with AI, show it, ask, then commit everything
+  gcg -n       only show the message
+  gcg -y       commit without asking
+  gcg -p agy   use Antigravity instead of Claude for this run
+
+  github-easier update    get the newest version
+  github-easier version   show the installed version
+
+gcg needs an AI command that you are signed in to: claude (claude auth login)
+or agy (agy login). Settings: https://github.com/premier213/github-easier#settings
+H
+    ;;
+  version|--version) ge_version ;;
+  update)
+    git -C "$GE_ROOT" pull -q --ff-only || exit 1
+    ge_version
+    ;;
+  *) echo "Usage: github-easier [help | update | version]" >&2; exit 1 ;;
+esac

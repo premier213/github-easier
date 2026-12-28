@@ -103,16 +103,25 @@ git -C b remote set-url origin "$T/missing"; out="$(gfa 2>&1)"; code=$?
 ok "gfa names the failed repo" has "Failed: b"; ok "gfa exit code" [ "$code" -ne 0 ]
 out="$(gfa --version)"; ok "version" has "$(cat "$root/VERSION")"
 
-# Installer
+# Installer: run it from stdin, as the curl command does, with a local repo
 export PATH="${PATH#"$root/bin:"}"
-bash "$root/install.sh" bash > /dev/null; bash "$root/install.sh" bash > /dev/null
+git clone -q --bare "$root" "$T/src.git"
+git clone -q "$T/src.git" "$T/work"
+(cd "$root" && tar cf - --exclude=.git .) | (cd "$T/work" && tar xf - && git add -A && { git diff --cached --quiet || git commit -qm 'test: working tree'; } && git push -q origin HEAD)
+export GITHUB_EASIER_REPO="$T/src.git"
+install() { bash -s -- "$@" < "$root/install.sh"; }
+
+install bash > /dev/null 2>&1; install bash > /dev/null 2>&1
 ok "bash: added once" [ "$(cat "$HOME/.bashrc" "$HOME/.bash_profile" 2> /dev/null | grep -c init.sh)" -eq 1 ]
-ok "bash: commands load" bash -c "alias gfa=x; . '$root/init.sh'; ! alias gfa 2>/dev/null && [ \"\$(command -v gcg)\" = '$root/bin/gcg' ]"
+ok "bash: commands load" bash -c 'alias gfa=x; . "$HOME/.github-easier/init.sh"; ! alias gfa 2>/dev/null && [ "$(command -v gcg)" = "$HOME/.github-easier/bin/gcg" ]'
+out="$("$HOME/.github-easier/bin/github-easier")"; ok "help" has "gcg -n"
+(cd "$T/work" && echo 9.9.9 > VERSION && git commit -qam 'chore: release' && git push -q origin HEAD)
+out="$("$HOME/.github-easier/bin/github-easier" update 2>&1)"; ok "update" has "9.9.9"
 if command -v zsh > /dev/null; then
   export ZDOTDIR="$T/z1"; mkdir "$ZDOTDIR"
-  bash "$root/install.sh" zsh > /dev/null; bash "$root/install.sh" zsh > /dev/null
+  SHELL=/bin/zsh install > /dev/null 2>&1; install zsh > /dev/null 2>&1
   ok "zsh: added once" [ "$(grep -c init.sh "$ZDOTDIR/.zshrc")" -eq 1 ]
-  ok "zsh: commands load" zsh -ic "[[ \$(whence gcg) == '$root/bin/gcg' ]]"
+  ok "zsh: commands load" zsh -ic '[[ $(whence gcg) == $HOME/.github-easier/bin/gcg ]]'
   # A small stand-in for Oh My Zsh, with the git plugin's gfa alias
   export ZDOTDIR="$T/z2" ZSH="$T/omz"; mkdir -p "$ZDOTDIR" "$ZSH/custom"
   cat > "$ZSH/oh-my-zsh.sh" <<'F'
@@ -120,9 +129,9 @@ alias gfa='git fetch --all'
 for p in $plugins; do f=$ZSH/custom/plugins/$p/$p.plugin.zsh; [[ -f $f ]] && source $f; done
 F
   printf 'plugins=(\n  git\n)\nsource $ZSH/oh-my-zsh.sh\n' > "$ZDOTDIR/.zshrc"
-  bash "$root/install.sh" omz > /dev/null; bash "$root/install.sh" omz > /dev/null
+  SHELL=/bin/zsh install > /dev/null 2>&1; install omz > /dev/null 2>&1
   ok "omz: added once" [ "$(grep -c github-easier "$ZDOTDIR/.zshrc")" -eq 1 ]
-  ok "omz: commands load" zsh -ic "[[ \$(whence gfa) == '$root/bin/gfa' && \$(whence gcg) == '$root/bin/gcg' ]]"
+  ok "omz: commands load" zsh -ic '[[ $(whence gfa) == $ZSH/custom/plugins/github-easier/bin/gfa && $(whence gcg) == $ZSH/custom/plugins/github-easier/bin/gcg ]]'
 fi
 
 echo "$pass passed, $failed failed"
