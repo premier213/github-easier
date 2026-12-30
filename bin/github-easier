@@ -11,8 +11,9 @@ Inside a repo, each command works on that repo.
 In a folder of repos, it works on every repo directly inside it.
 
   gfa          fetch all remotes
-  gpl          pull
-  gps          push all branches
+  gpl          pull from the default remote
+  gps          push all branches to the default remote
+  gps NAME     use another remote, or all for every remote (also gpl)
 
   gcg          write a commit message with AI, show it, ask, then commit the staged files
   gcg -a       the same for all changes, staged or not

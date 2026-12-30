@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
 # pull this repo, or every repo in this folder
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
-ge_simple_command "Usage: gpl - pull this repo, or every repo in this folder" "Pulling" "${1:-}" pull --all
+
+pull() {
+  local branch
+  [ -n "${1:-}" ] || { git pull; return; }
+  # Another remote is not the branch's upstream, so name the branch.
+  branch="$(git symbolic-ref --short -q HEAD)" || { echo "${PWD##*/} is not on a branch." >&2; return 1; }
+  git pull "$1" "$branch"
+}
+
+ge_remote_command "Usage: gpl [remote | all] - pull this repo, or every repo in this folder" "Pulling" pull "$@"

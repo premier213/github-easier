@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
 # push all branches of this repo, or of every repo in this folder
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
-ge_simple_command "Usage: gps - push all branches of this repo, or of every repo in this folder" "Pushing" "${1:-}" push --all
+
+push() { git push --all ${1:+"$1"}; }
+
+ge_remote_command "Usage: gps [remote | all] - push all branches of this repo, or of every repo in this folder" "Pushing" push "$@"

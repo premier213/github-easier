@@ -5,8 +5,8 @@ Small git commands for bash, zsh and Oh My Zsh.
 | Command | What it does |
 | --- | --- |
 | `gfa` | Fetch all remotes |
-| `gpl` | Pull |
-| `gps` | Push all branches |
+| `gpl` | Pull from the default remote |
+| `gps` | Push all branches to the default remote |
 | `gcg` | Commit the staged files with an AI-written Conventional Commits message |
 
 Inside a repo, each command works on that repo. In a folder of repos, it works
@@ -62,6 +62,18 @@ cd ~/projects
 gfa
 gpl
 ```
+
+`gpl` and `gps` use each repo's default remote. Name another remote, or use
+`all` for every remote:
+
+```bash
+gps gitlab
+gpl gitlab
+gps all
+```
+
+In a folder of repos, a repo without that remote is skipped. With a name or
+`all`, `gpl` pulls the current branch from each remote.
 
 Commit your work in one repo, then push it:
 

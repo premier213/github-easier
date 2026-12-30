@@ -156,6 +156,38 @@ gfa > /dev/null 2>&1; ok "gfa" [ "$(git -C a rev-parse origin/main)" = "$(git -C
 gpl > /dev/null 2>&1; ok "gpl" [ -f a/z ]
 (cd b && echo z > z && git add . && git commit -qm 'feat: z'); gps > /dev/null 2>&1
 ok "gps" [ "$(git -C "$T/b.git" rev-parse main)" = "$(git -C b rev-parse HEAD)" ]
+# gps with a remote: b also has "lab"; a does not
+git init -q --bare "$T/lab.git"; git -C b remote add lab "$T/lab.git"
+at() { [ "$(git -C "$T/$1.git" rev-parse main 2> /dev/null)" = "$(git -C b rev-parse HEAD)" ]; }
+behind() { ! at "$1"; }
+change() { (cd b && echo "$RANDOM$RANDOM" > z && git commit -qam 'fix: z'); }
+change; gps > /dev/null 2>&1; ok "gps: default remote" at b; ok "gps: only the default" behind lab
+change; out="$(gps lab 2>&1)"; code=$?
+ok "gps NAME: pushes there" at lab; ok "gps NAME: only there" behind b
+ok "gps NAME: skips repos without it" has "Skipped a"; ok "gps NAME: exit code" [ "$code" -eq 0 ]
+change; (cd b && gps all) > /dev/null 2>&1; ok "gps all: first remote" at b; ok "gps all: second remote" at lab
+git init -q --bare b/typo; out="$(cd b && gps typo 2>&1)"; code=$?
+ok "gps: unknown remote" has "No remote named 'typo'"; ok "gps: unknown remote exit code" [ "$code" -eq 1 ]
+ok "gps: a name is never a path" [ -z "$(git -C b/typo for-each-ref)" ]; rm -rf b/typo
+git -C b remote set-url origin "$T/missing"; change; out="$(cd b && gps all 2>&1)"; code=$?
+ok "gps all: one failure does not stop the rest" at lab
+ok "gps all: names the failed remote" has "Failed: b (origin)"; ok "gps all: exit code" [ "$code" -eq 1 ]
+git -C b remote set-url origin "$T/b.git"
+out="$(gps lab all 2>&1)"; code=$?; ok "gps: one remote at a time" [ "$code" -eq 1 ]
+# gpl with a remote: each remote gets its own new commit
+git -C b push -q --all origin; git -C b push -q --all lab
+git clone -q "$T/b.git" "$T/b2"
+theirs() { (cd "$T/b2" && git pull -q "$T/$1.git" main && echo "$1$RANDOM" > z && git commit -qam 'fix: theirs' && git push -q "$T/$1.git" main) > /dev/null 2>&1; }
+theirs lab; gpl > /dev/null 2>&1; ok "gpl: only the default" behind lab
+out="$(gpl lab 2>&1)"; code=$?; ok "gpl NAME: pulls from there" at lab
+ok "gpl NAME: skips repos without it" has "Skipped a"; ok "gpl NAME: exit code" [ "$code" -eq 0 ]
+git -C b push -q origin main; theirs b; theirs lab
+(cd b && gpl all) > /dev/null 2>&1; ok "gpl all: pulls from every remote" at lab
+ok "gpl all: has the default's commit" git -C b merge-base --is-ancestor "$(git -C "$T/b.git" rev-parse main)" HEAD
+out="$(cd b && gpl typo 2>&1)"; ok "gpl: unknown remote" has "No remote named 'typo'"
+git -C b switch -q --detach; out="$(cd b && gpl lab 2>&1)"; code=$?; git -C b switch -q main
+ok "gpl NAME: needs a branch" has "not on a branch"; ok "gpl NAME: no branch, exit code" [ "$code" -eq 1 ]
+git -C b remote remove lab
 out="$(cd b && gfa 2>&1)"; ok "one repo runs once" [ "$(grep -c Fetching <<< "$out")" -eq 1 ]
 git -C b remote set-url origin "$T/missing"; out="$(gfa 2>&1)"; code=$?
 ok "gfa names the failed repo" has "Failed: b"; ok "gfa exit code" [ "$code" -ne 0 ]
