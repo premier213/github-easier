@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# AI provider for gcg: Codex CLI. See "Add an AI provider" in README.md.
+if [ "$1" = --check ]; then
+  command -v codex > /dev/null || { echo "The codex provider needs the codex command." >&2; exit 1; }
+  exit 0
+fi
+
+# Skip the user's config, which can add MCP servers; the login still works.
+args=(--ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules --color never)
+# The read-only sandbox can still read any file, so remove the tools as well.
+# Unlike --disable, -c accepts feature names that a Codex version lacks.
+args+=(--sandbox read-only -c approval_policy=never -c web_search=disabled)
+for tool in shell_tool view_image image_generation multi_agent multi_agent_v2 \
+  apps plugins hooks browser_use computer_use; do
+  args+=(-c "features.$tool=false")
+done
+[ -z "${GCG_CODEX_MODEL:-}" ] || args+=(--model "$GCG_CODEX_MODEL")
+
+# Codex prints progress to stderr and only the final message to stdout.
+exec codex exec "${args[@]}" -c "developer_instructions=$1" -

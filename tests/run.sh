@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; [ -n "$T" ] || exit 1
 export T
 trap 'rm -rf "$T"' EXIT
-unset ZSH ZSH_CUSTOM ZDOTDIR GCG_PROVIDER GCG_CLAUDE_MODEL GCG_CLAUDE_ENV GCG_AGY_MODEL GCG_AGY_COMMAND
+unset ZSH ZSH_CUSTOM ZDOTDIR GCG_PROVIDER GCG_CLAUDE_MODEL GCG_CLAUDE_ENV GCG_AGY_MODEL GCG_AGY_COMMAND GCG_CODEX_MODEL
 # Most tests commit all changes; the staged default has its own section.
 export GCG_ALL=1
 export HOME="$T/home" GIT_CONFIG_NOSYSTEM=1
@@ -36,6 +36,12 @@ cat > "$T/agy-in"; echo "wrapper banner"
 echo '{"event":"init","init":{}}'
 [ -z "$FAKE_FAIL" ] || { echo '{"event":"result","result":{"status":"ERROR","error":"quota exhausted"}}'; exit 1; }
 echo '{"event":"result","result":{"status":"SUCCESS","response":"fix: from agy\n"}}'
+F
+cat > "$T/fake/codex" <<'F'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$T/codex-args"; cat > "$T/codex-in"; echo "progress noise" >&2
+[ -z "$FAKE_FAIL" ] || { echo "Not logged in" >&2; exit 1; }
+echo 'fix: from codex'
 F
 cp "$T/fake/agy" "$T/fake/wrapper"
 chmod +x "$T"/fake/*
@@ -118,6 +124,14 @@ if command -v jq > /dev/null; then
   echo y > a.txt; out="$(FAKE_FAIL=1 gcg -p agy -y 2>&1)"; ok "agy error is shown" has "quota exhausted"
   GCG_AGY_COMMAND="wrapper cli" GCG_PROVIDER=agy gcg -y > /dev/null; ok "agy wrapper" [ -z "$(git status --porcelain)" ]
 fi
+echo codex-change > a.txt; gcg -p codex -y > /dev/null; ok "codex provider" [ "$(subject .)" = "fix: from codex" ]
+ok "codex reads the diff from stdin" grep -q '+codex-change' "$T/codex-in"
+ok "codex gets the instructions" grep -q 'developer_instructions=You write one git commit message' "$T/codex-args"
+ok "codex has no shell" grep -qx 'features.shell_tool=false' "$T/codex-args"
+ok "codex sandbox is read-only" grep -qx 'read-only' "$T/codex-args"
+ok "codex picks its own model" bash -c '[ -s "$T/codex-args" ] && ! grep -qx -e --model "$T/codex-args"'
+echo codex-model > a.txt; GCG_CODEX_MODEL=some-model gcg -p codex -n > /dev/null; ok "GCG_CODEX_MODEL" grep -qx some-model "$T/codex-args"
+out="$(FAKE_FAIL=1 gcg -p codex -y 2>&1)"; ok "codex error is shown" has "Not logged in"
 out="$(gcg -p nope 2>&1)"; ok "unknown provider" has "Unknown provider"
 out="$(gcg -p ../common.sh 2>&1)"; ok "provider is not a path" has "Unknown provider"
 

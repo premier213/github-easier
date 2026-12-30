@@ -93,7 +93,7 @@ Commit to develop? [Y/n]
 | `gcg -a` | Commit all changes, staged or not, including new files |
 | `gcg -y` | Commit without asking |
 | `gcg -n` | Only show the messages |
-| `gcg -p agy` | Use another AI provider for this run |
+| `gcg -p codex` | Use another AI provider for this run: `claude`, `codex` or `agy` |
 
 It makes one commit per repo, checks the message format itself, and never
 pushes. It skips repos that are mid-merge, not on a branch, or have changed
@@ -103,6 +103,7 @@ provider.**
 It needs git 2.31 or newer and one AI command you are signed in to:
 
 - `claude`: `claude auth login`
+- `codex`: `codex login`
 - `agy` (Antigravity) and `jq`: `agy login`
 
 ### Settings
@@ -112,9 +113,10 @@ Export these in `~/.zshrc` or `~/.bashrc`:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `GCG_ALL` | `0` | `1` makes `gcg` commit all changes by default; `gcg -s` then commits only the staged files |
-| `GCG_PROVIDER` | `claude` | AI provider |
+| `GCG_PROVIDER` | `claude` | AI provider: `claude`, `codex` or `agy` |
 | `GCG_CLAUDE_MODEL` | `haiku` | Claude model |
 | `GCG_CLAUDE_ENV` | off | `1` uses your `ANTHROPIC_*` variables and Claude user settings (an API key or gateway) instead of the normal login |
+| `GCG_CODEX_MODEL` | Codex's own | Codex model; `~/.codex/config.toml` is not read |
 | `GCG_AGY_MODEL` | agy's own | Antigravity model; list them with `agy models` |
 | `GCG_AGY_COMMAND` | `agy` | Command that starts Antigravity, such as a wrapper |
 

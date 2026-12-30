@@ -18,13 +18,14 @@ In a folder of repos, it works on every repo directly inside it.
   gcg -a       the same for all changes, staged or not
   gcg -n       only show the message
   gcg -y       commit without asking
-  gcg -p agy   use Antigravity instead of Claude for this run
+  gcg -p NAME  use another AI for this run: claude, codex or agy
 
   github-easier update    get the newest version
   github-easier version   show the installed version
 
-gcg needs an AI command that you are signed in to: claude (claude auth login)
-or agy (agy login). Settings: https://github.com/premier213/github-easier#settings
+gcg needs an AI command that you are signed in to: claude (claude auth login),
+codex (codex login) or agy (agy login).
+Settings: https://github.com/premier213/github-easier#settings
 H
     ;;
   version|--version) ge_version ;;
